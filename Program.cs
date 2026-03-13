@@ -7,6 +7,29 @@ using System.Text.Json;
 
 namespace midermproject_neri
 {
+	enum MenuOption
+	{
+		RegisterStudent = 1,
+		EnrollSubjects,
+		EnterGrades,
+		ShowGradesByStudent,
+		Exit
+	}
+
+	enum Course
+	{
+		BSIT = 1,
+		BSME
+	}
+
+	enum YearLevel
+	{
+		FirstYear = 1,
+		SecondYear,
+		ThirdYear,
+		FourthYear
+	}
+
 	class Subject
 	{
 		public string SubjectID { get; set; }
@@ -23,34 +46,53 @@ namespace midermproject_neri
 		public int Age { get; set; }
 		public string Address { get; set; }
 		public string ContactNumber { get; set; }
-		public string Course { get; set; }
-		public int Year { get; set; }
+		public Course Course { get; set; }
+		public YearLevel Year { get; set; }
+
 		public List<Subject> Subjects { get; set; } = new List<Subject>();
+	}
+
+
+	class FilePaths
+	{
+		public const string StudentsFile =
+			@"A:\VSs\RegistredStudents\Students.txt";
 	}
 
 	class Program
 	{
 		static List<Student> students = new List<Student>();
-		static string jsonPath = @"A:\VSs\RegistredStudents\Students.json";
-		static string txtPath = @"A:\VSs\RegistredStudents\Students.txt";
 
 		static void Main()
 		{
-			LoadStudents(); // Load saved students when program starts
+			LoadStudents();
 
 			bool exit = false;
+
 			while (!exit)
 			{
-				MainMenu();
-				int choice = ChosenProblem();
+				ShowMainMenu();
+				MenuOption choice = (MenuOption)EnterMenuChoice();
 
 				switch (choice)
 				{
-					case 1: RegisterStudent(); break;
-					case 2: EnrollSubjects(); break;
-					case 3: EnterGrades(); break;
-					case 4: ShowGradesByStudent(); break;
-					case 5:
+					case MenuOption.RegisterStudent:
+						RegisterStudent();
+						break;
+
+					case MenuOption.EnrollSubjects:
+						EnrollSubjects();
+						break;
+
+					case MenuOption.EnterGrades:
+						EnterGrades();
+						break;
+
+					case MenuOption.ShowGradesByStudent:
+						ShowGradesByStudent();
+						break;
+
+					case MenuOption.Exit:
 						Console.WriteLine("Exiting program...");
 						exit = true;
 						break;
@@ -65,7 +107,7 @@ namespace midermproject_neri
 			}
 		}
 
-		static void MainMenu()
+		static void ShowMainMenu()
 		{
 			Console.WriteLine("╔════════════════════════════════╗");
 			Console.WriteLine("║            MAIN MENU           ║");
@@ -78,12 +120,14 @@ namespace midermproject_neri
 			Console.WriteLine("╚════════════════════════════════╝");
 		}
 
-		static int ChosenProblem()
+		static int EnterMenuChoice()
 		{
 			while (true)
 			{
 				Console.Write("Enter your choice (1-5): ");
-				if (int.TryParse(Console.ReadLine(), out int choice) && choice >= 1 && choice <= 5)
+
+				if (int.TryParse(Console.ReadLine(), out int choice) &&
+					choice >= 1 && choice <= 5)
 					return choice;
 
 				Console.WriteLine("Invalid choice.");
@@ -95,33 +139,62 @@ namespace midermproject_neri
 			Console.Clear();
 			Console.WriteLine("===== REGISTER STUDENT =====");
 
+			string firstName = EnterName("First Name");
+			string middleInitial = EnterMiddleInitial();
+			string lastName = EnterName("Last Name");
+
+			bool isDuplicate = false;
+
+			foreach (Student st in students)
+			{
+				if (st.FirstName.Equals(firstName, StringComparison.OrdinalIgnoreCase) &&
+					st.MiddleInitial.Equals(middleInitial, StringComparison.OrdinalIgnoreCase) &&
+					st.LastName.Equals(lastName, StringComparison.OrdinalIgnoreCase))
+				{
+					isDuplicate = true;
+					break;
+				}
+			}
+
+			if (isDuplicate)
+			{
+				Console.WriteLine("\nThis student is already registered!");
+				return;
+			}
+
 			Student s = new Student
 			{
-				FirstName = GetName("First Name"),
-				MiddleInitial = GetMiddleInitial(),
-				LastName = GetName("Last Name"),
-				Address = GetAddress(),
-				ContactNumber = GetContactNumber(),
-				Course = GetCourse(),
-				Year = GetYear()
+				FirstName = firstName,
+				MiddleInitial = middleInitial,
+				LastName = lastName
 			};
 
-			DateTime birthdate = GetBirthdate(out int age);
+			s.Address = EnterAddress();
+			s.ContactNumber = EnterContactNumber();
+			s.Course = EnterCourse();
+			s.Year = EnterYearLevel();
+
+			DateTime birthdate = EnterBirthdate(out int age);
 			s.Birthdate = birthdate.ToString("MM/dd/yyyy");
 			s.Age = age;
 
 			students.Add(s);
 
-			SaveStudents(); // Save JSON and TXT together
+			SaveStudents();
 
 			Console.WriteLine("\nStudent Registered Successfully!");
 		}
 
 		static void EnrollSubjects()
 		{
-			if (students.Count == 0) { Console.WriteLine("No students registered."); return; }
+			if (students.Count == 0)
+			{
+				Console.WriteLine("No students registered.");
+				return;
+			}
 
 			Student student = SelectStudent();
+
 			bool enrolling = true;
 
 			while (enrolling)
@@ -134,117 +207,175 @@ namespace midermproject_neri
 				Console.Write("Enter Subject Name: ");
 				sub.SubjectName = Console.ReadLine().ToUpper();
 
-				student.Subjects.Add(sub);
+				bool duplicate = false;
+
+				foreach (Subject existing in student.Subjects)
+				{
+					if (existing.SubjectID == sub.SubjectID)
+					{
+						duplicate = true;
+						break;
+					}
+				}
+
+				if (duplicate)
+				{
+					Console.WriteLine("Subject already enrolled!");
+				}
+				else
+				{
+					student.Subjects.Add(sub);
+					Console.WriteLine("Subject added successfully.");
+				}
 
 				Console.Write("Enroll another subject? (Y/N): ");
 				enrolling = Console.ReadLine().Trim().ToUpper() == "Y";
 			}
 
-			SaveStudents(); // Save updated subjects to JSON and TXT
-			Console.WriteLine("Subjects enrolled successfully!");
+			SaveStudents();
 		}
 
 		static void EnterGrades()
 		{
-			if (students.Count == 0) { Console.WriteLine("No students registered."); return; }
+			if (students.Count == 0)
+			{
+				Console.WriteLine("No students registered.");
+				return;
+			}
 
 			Student student = SelectStudent();
 
-			if (student.Subjects.Count == 0) { Console.WriteLine("This student has no subjects enrolled."); return; }
+			if (student.Subjects.Count == 0)
+			{
+				Console.WriteLine("This student has no subjects enrolled.");
+				return;
+			}
 
-			foreach (var sub in student.Subjects)
+			foreach (Subject sub in student.Subjects)
 			{
 				double grade;
+
 				while (true)
 				{
 					Console.Write($"Enter grade for {sub.SubjectName} (1.0 - 5.0): ");
-					if (double.TryParse(Console.ReadLine(), out grade) && grade >= 1 && grade <= 5)
+
+					if (double.TryParse(Console.ReadLine(), out grade) &&
+						grade >= 1 && grade <= 5)
 					{
 						sub.Grade = Math.Round(grade, 2);
 						break;
 					}
+
 					Console.WriteLine("Invalid grade.");
 				}
 			}
 
-			SaveStudents(); // Save updated grades
+			SaveStudents();
+
 			Console.WriteLine("Grades recorded successfully!");
 		}
 
 		static void ShowGradesByStudent()
 		{
-			if (students.Count == 0) { Console.WriteLine("No students registered."); return; }
+			if (students.Count == 0)
+			{
+				Console.WriteLine("No students registered.");
+				return;
+			}
 
 			Student student = SelectStudent();
 
 			Console.WriteLine($"\n{student.LastName}, {student.FirstName}");
-			Console.WriteLine($"{student.Course} - {student.Year} Year\n");
+			Console.WriteLine($"{student.Course} - {student.Year}\n");
 
-			if (student.Subjects.Count == 0) { Console.WriteLine("No subjects enrolled yet."); return; }
+			if (student.Subjects.Count == 0)
+			{
+				Console.WriteLine("No subjects enrolled yet.");
+				return;
+			}
 
-			foreach (var sub in student.Subjects)
+			foreach (Subject sub in student.Subjects)
+			{
 				Console.WriteLine(sub.SubjectName.PadRight(30) + " : " + sub.Grade.ToString("0.00"));
+			}
 		}
 
 		static Student SelectStudent()
 		{
 			Console.WriteLine("Select Student:");
+
 			for (int i = 0; i < students.Count; i++)
+			{
 				Console.WriteLine($"{i + 1}. {students[i].FirstName} {students[i].LastName}");
+			}
 
 			while (true)
 			{
 				Console.Write("Choice: ");
-				if (int.TryParse(Console.ReadLine(), out int choice) && choice >= 1 && choice <= students.Count)
+
+				if (int.TryParse(Console.ReadLine(), out int choice) &&
+					choice >= 1 && choice <= students.Count)
 					return students[choice - 1];
 
 				Console.WriteLine("Invalid selection.");
 			}
 		}
 
-		static string GetName(string field)
+		static string EnterName(string field)
 		{
 			while (true)
 			{
 				Console.Write($"{field}: ");
 				string input = Console.ReadLine();
+
 				if (!string.IsNullOrWhiteSpace(input) && !Regex.IsMatch(input, @"\d"))
 					return input.ToUpper();
+
 				Console.WriteLine("Invalid input.");
 			}
 		}
 
-		static string GetMiddleInitial()
+		static string EnterMiddleInitial()
 		{
 			while (true)
 			{
 				Console.Write("Middle Initial: ");
 				string input = Console.ReadLine();
+
 				if (Regex.IsMatch(input, @"^[A-Za-z]$"))
 					return input.ToUpper() + ".";
+
 				Console.WriteLine("Enter one letter only.");
 			}
 		}
 
-		static string GetAddress()
+		static string EnterAddress()
 		{
 			Console.Write("Address: ");
 			return Console.ReadLine().ToUpper();
 		}
 
-		static DateTime GetBirthdate(out int age)
+		static DateTime EnterBirthdate(out int age)
 		{
 			while (true)
 			{
 				Console.Write("Birthdate (MM/DD/YYYY): ");
 				string input = Console.ReadLine();
 
-				if (DateTime.TryParseExact(input, "MM/dd/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime birthdate))
+				if (DateTime.TryParseExact(input, "MM/dd/yyyy",
+					CultureInfo.InvariantCulture,
+					DateTimeStyles.None,
+					out DateTime birthdate))
 				{
 					DateTime today = DateTime.Today;
+
 					age = today.Year - birthdate.Year;
-					if (birthdate > today.AddYears(-age)) age--;
+
+					if (birthdate > today.AddYears(-age))
+						age--;
+
 					Console.WriteLine("Age: " + age);
+
 					return birthdate;
 				}
 
@@ -252,81 +383,66 @@ namespace midermproject_neri
 			}
 		}
 
-		static string GetContactNumber()
+		static string EnterContactNumber()
 		{
 			while (true)
 			{
 				Console.Write("Contact Number (11 digits): ");
 				string input = Console.ReadLine();
-				if (Regex.IsMatch(input, @"^\d{11}$")) return input;
+
+				if (Regex.IsMatch(input, @"^\d{11}$"))
+					return input;
+
 				Console.WriteLine("Invalid number.");
 			}
 		}
 
-		static string GetCourse()
+		static Course EnterCourse()
 		{
 			while (true)
 			{
-				Console.WriteLine("(1) BSIT- INFORMATION TECHNOLOGY || (2) BSME-MECHANICAL ENGINEERING");
-				string choice = Console.ReadLine();
-				if (choice == "1") return "BSIT";
-				if (choice == "2") return "BSME";
+				Console.WriteLine("(1) BSIT - INFORMATION TECHNOLOGY");
+				Console.WriteLine("(2) BSME - MECHANICAL ENGINEERING");
+
+				if (int.TryParse(Console.ReadLine(), out int choice) &&
+					choice >= 1 && choice <= 2)
+					return (Course)choice;
+
 				Console.WriteLine("Invalid choice.");
 			}
 		}
 
-		static int GetYear()
+		static YearLevel EnterYearLevel()
 		{
 			while (true)
 			{
-				Console.WriteLine("(1) 1st Year | (2) 2nd Year | (3) 3rd Year | (4) 4th Year");
-				string input = Console.ReadLine();
-				if (input == "1") return 1;
-				if (input == "2") return 2;
-				if (input == "3") return 3;
-				if (input == "4") return 4;
+				Console.WriteLine("(1) 1st Year");
+				Console.WriteLine("(2) 2nd Year");
+				Console.WriteLine("(3) 3rd Year");
+				Console.WriteLine("(4) 4th Year");
+
+				if (int.TryParse(Console.ReadLine(), out int choice) &&
+					choice >= 1 && choice <= 4)
+					return (YearLevel)choice;
+
 				Console.WriteLine("Invalid choice.");
 			}
 		}
 
-		// SAVE JSON + TXT 
 		static void SaveStudents()
 		{
-			// JSON save
-			string json = JsonSerializer.Serialize(students, new JsonSerializerOptions { WriteIndented = true });
-			using (StreamWriter writer = new StreamWriter(jsonPath))
-			{
-				writer.Write(json);
-			}
+			string json = JsonSerializer.Serialize(students,
+				new JsonSerializerOptions { WriteIndented = true });
 
-			//SAVE IN TXT PARA MABASA
-			using (StreamWriter txtWriter = new StreamWriter(txtPath))
-			{
-				foreach (var s in students)
-				{
-					txtWriter.WriteLine($"STUDENT: {s.FirstName} {s.MiddleInitial} {s.LastName}");
-					txtWriter.WriteLine($"Birthdate: {s.Birthdate}");
-					txtWriter.WriteLine($"Age: {s.Age}");
-					txtWriter.WriteLine($"Address: {s.Address}");
-					txtWriter.WriteLine($"Contact #: {s.ContactNumber}");
-					txtWriter.WriteLine($"Course: {s.Course}");
-					txtWriter.WriteLine($"Year: {s.Year}");
-					txtWriter.WriteLine("Subjects:");
-					foreach (var sub in s.Subjects)
-					{
-						txtWriter.WriteLine($"  {sub.SubjectID} - {sub.SubjectName}: {sub.Grade}");
-					}
-					txtWriter.WriteLine(new string('-', 30));
-				}
-			}
+			File.WriteAllText(FilePaths.StudentsFile, json);
 		}
 
-		//LOAD JSON
 		static void LoadStudents()
 		{
-			if (File.Exists(jsonPath))
+			if (File.Exists(FilePaths.StudentsFile))
 			{
-				string json = File.ReadAllText(jsonPath);
+				string json = File.ReadAllText(FilePaths.StudentsFile);
+
 				if (!string.IsNullOrWhiteSpace(json))
 					students = JsonSerializer.Deserialize<List<Student>>(json);
 			}
